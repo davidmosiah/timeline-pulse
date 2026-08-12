@@ -1,8 +1,8 @@
 {
   "name": "timeline-pulse",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "mcpName": "io.github.davidmosiah/timeline-pulse",
-  "description": "MCP server + public atlas of timeline-shift folklore, Mandela Effect reports, and collider-era myth — every claim labeled, every source graded. A cultural archive, not a proof engine. Built while the LHC sleeps (LS3, 2026–2030).",
+  "description": "MCP server + public atlas of timeline-shift folklore, Mandela Effect reports, and collider-era myth \u2014 every claim labeled, every source graded. A cultural archive, not a proof engine. Built while the LHC sleeps (LS3, 2026\u20132030).",
   "type": "module",
   "bin": {
     "timeline-pulse": "dist/index.js"
@@ -56,6 +56,9 @@
     "typescript": "^5.5.4"
   },
   "overrides": {
-    "@hono/node-server": "2.0.12"
+    "@hono/node-server": "2.1.0",
+    "hono": "4.13.1",
+    "fast-uri": "3.1.5",
+    "ip-address": "10.4.0"
   }
 }
