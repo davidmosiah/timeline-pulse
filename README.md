@@ -40,6 +40,18 @@ The seed corpus ships inside the package: 20 reports, 17 motifs (24
 co-occurrence edges), 6 Mandela catalog items, 8 story threads, 9 timeline
 events with 5 officially-sourced CERN anchors.
 
+## HTTP (v2 stateless)
+
+Default is **stdio**. Optional Streamable HTTP — no session id, JSON responses, loopback only:
+
+```bash
+npx -y timeline-pulse --http
+# GET  http://127.0.0.1:3000/health
+# POST http://127.0.0.1:3000/mcp   (sessionless)
+```
+
+Env: `TIMELINE_PULSE_HOST`, `TIMELINE_PULSE_PORT`, `TIMELINE_PULSE_TRANSPORT=http`.
+
 ## MCP tools
 
 | Tool | Purpose |

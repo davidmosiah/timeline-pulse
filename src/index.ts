@@ -10,9 +10,12 @@
  * local-first: the dataset ships inside the package, no network, no keys.
  */
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { listenHttpV2 } from "./http-v2.js";
 
 // ---------------------------------------------------------------- data types
 
@@ -185,6 +188,7 @@ const SAFE_LANGUAGE = {
   rule: "Treat every item as cultural/symbolic/experiential storytelling unless a claim is marked `official` with a source URL. Keep official science facts on a separate shelf from interpretation.",
 };
 
+export function createServer() {
 const server = new McpServer({ name: "timeline-pulse", version: PKG.version });
 
 const READ_ONLY = {
@@ -651,10 +655,42 @@ server.registerTool(
     })
 );
 
+  return server;
+}
+
 // -------------------------------------------------------------------- startup
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-console.error(
-  `timeline-pulse MCP v${PKG.version} (stdio) — ${REPORTS.length} reports, ${MOTIFS.length} motifs, ${MANDELA.length} mandela items, ${THREADS.length} threads, ${EVENTS.length} events. Read-only; a cultural archive, not a proof engine.`
-);
+async function runStdio(): Promise<void> {
+  const server = createServer();
+  await server.connect(new StdioServerTransport());
+  console.error(
+    `timeline-pulse MCP v${PKG.version} (stdio) — ${REPORTS.length} reports, ${MOTIFS.length} motifs, ${MANDELA.length} mandela items, ${THREADS.length} threads, ${EVENTS.length} events. Read-only; a cultural archive, not a proof engine.`
+  );
+}
+
+async function runHttp(): Promise<void> {
+  const host = process.env.TIMELINE_PULSE_HOST ?? "127.0.0.1";
+  const port = Number(process.env.TIMELINE_PULSE_PORT ?? 3000);
+  const { url } = await listenHttpV2({
+    name: "timeline-pulse",
+    version: PKG.version,
+    createServer,
+    host,
+    port
+  });
+  console.error(
+    `timeline-pulse MCP v${PKG.version} (http v2 stateless) — ${url}/mcp — ${REPORTS.length} reports. Read-only; a cultural archive, not a proof engine.`
+  );
+}
+
+const isEntrypoint =
+  Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+if (isEntrypoint) {
+  const args = new Set(process.argv.slice(2));
+  const transport = process.env.TIMELINE_PULSE_TRANSPORT ?? (args.has("--http") ? "http" : "stdio");
+  if (transport === "http") {
+    await runHttp();
+  } else {
+    await runStdio();
+  }
+}
