@@ -683,9 +683,50 @@ async function runHttp(): Promise<void> {
   );
 }
 
+async function runToolCall(args: string[]): Promise<number> {
+  const server = createServer();
+  const registered = (
+    server as unknown as {
+      _registeredTools: Record<
+        string,
+        { handler: (input: Record<string, unknown>) => Promise<{ isError?: boolean; structuredContent?: unknown; content?: Array<{ text?: string }> }> }
+      >;
+    }
+  )._registeredTools;
+  const name = args[0];
+  if (!name || name.startsWith("-")) {
+    console.error(`Usage: timeline-pulse call <tool> [--json '{{...}}']`);
+    console.error(`Tools: ${Object.keys(registered).join(", ")}`);
+    return 1;
+  }
+  const tool = registered[name];
+  if (!tool) {
+    console.error(`Unknown tool: ${name}`);
+    console.error(`Tools: ${Object.keys(registered).join(", ")}`);
+    return 1;
+  }
+  const jsonIdx = args.indexOf("--json");
+  let input: Record<string, unknown> = {};
+  if (jsonIdx >= 0) {
+    const raw = args[jsonIdx + 1];
+    if (!raw) {
+      console.error("--json requires an object string");
+      return 1;
+    }
+    input = JSON.parse(raw) as Record<string, unknown>;
+  }
+  const result = await tool.handler(input);
+  const payload = result.structuredContent ?? result.content ?? result;
+  process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  return result.isError ? 1 : 0;
+}
+
 const isEntrypoint =
   Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isEntrypoint) {
+  if (process.argv[2] === "call") {
+    process.exit(await runToolCall(process.argv.slice(3)));
+  }
   const args = new Set(process.argv.slice(2));
   const transport = process.env.TIMELINE_PULSE_TRANSPORT ?? (args.has("--http") ? "http" : "stdio");
   if (transport === "http") {

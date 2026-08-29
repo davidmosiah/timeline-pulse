@@ -1,6 +1,6 @@
 {
   "name": "timeline-pulse",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "mcpName": "io.github.davidmosiah/timeline-pulse",
   "description": "MCP server + public atlas of timeline-shift folklore, Mandela Effect reports, and collider-era myth \u2014 every claim labeled, every source graded. A cultural archive, not a proof engine. Built while the LHC sleeps (LS3, 2026\u20132030).",
   "type": "module",
@@ -12,7 +12,8 @@
     "dist",
     "data",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "skill"
   ],
   "scripts": {
     "build": "tsc",
@@ -22,7 +23,8 @@
     "policy": "node scripts/check-policy.mjs",
     "sync-site": "node scripts/sync-site-data.mjs",
     "smoke": "node tests/smoke.test.mjs",
-    "test": "npm run policy && npm run build && npm run validate && node scripts/sync-site-data.mjs --check && npm run smoke && node --test tests/http-v2.test.mjs"
+    "test": "npm run policy && npm run build && npm run validate && node scripts/sync-site-data.mjs --check && npm run smoke && node --test tests/http-v2.test.mjs && npm run test:skill-surface",
+    "test:skill-surface": "node scripts/test-skill-surface.mjs"
   },
   "keywords": [
     "mcp",
