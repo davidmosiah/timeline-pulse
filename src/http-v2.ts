@@ -54,22 +54,22 @@ function bindAddress(value: string): string {
   throw new Error("HTTP requires loopback: use localhost, 127.0.0.1 or ::1.");
 }
 
-function localAuthority(value: string, port?: number): boolean {
+function localAuthority(value: string, port: number): boolean {
   const match = /^(localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?$/i.exec(value);
   if (!match) return false;
   const requested = match[2] ? Number(match[2]) : 80;
-  return requested <= 65535 && (port === undefined || port === requested);
+  return requested <= 65535 && port === requested;
 }
 
 function checkLoopbackHeaders(req: IncomingMessage, bindHost: string): string | null {
   bindAddress(bindHost);
-  if (!req.headers.host || !localAuthority(req.headers.host, req.socket.localPort)) {
+  if (!req.headers.host || !req.socket.localPort || !localAuthority(req.headers.host, req.socket.localPort)) {
     return "Forbidden: non-loopback Host header";
   }
   const origin = req.headers.origin;
   if (origin !== undefined) {
-    const match = /^https?:\/\/([^/?#@\\\s]+)$/i.exec(origin);
-    if (!match || !localAuthority(match[1])) {
+    const expected = new URL("http://" + req.headers.host).origin;
+    if (origin.toLowerCase() !== expected) {
       return "Forbidden: non-loopback Origin header";
     }
   }
@@ -194,6 +194,9 @@ export function listenHttpV2(options: HttpV2Options): Promise<{ url: string; clo
   }
   const urlHost = formatUrlHost(host);
   const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES;
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > MAX_BODY_BYTES) {
+    return Promise.reject(new Error("maxBodyBytes must be an integer between 1 and 1048576."));
+  }
   return new Promise((resolve, reject) => {
     const httpServer = createServer((req, res) => {
       const run = async () => {

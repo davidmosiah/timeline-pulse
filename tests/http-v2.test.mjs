@@ -147,12 +147,19 @@ test("stateless HTTP binds only to loopback", async () => {
   for (const host of ["0.0.0.0", "::", "example.invalid", "127.0.0.1.example.invalid", "other.localhost"]) {
     await assert.rejects(listenHttpV2({ name: "fixture", version: "test", createServer, host, port: 0 }), /loopback/);
   }
+  for (const maxBodyBytes of [NaN, Infinity, 0, 0.5, 1048577]) {
+    await assert.rejects(listenHttpV2({ name: "fixture", version: "test", createServer, maxBodyBytes, port: 0 }), /maxBodyBytes/);
+  }
   const local = await listenHttpV2({ name: "fixture", version: "test", createServer, host: "localhost", port: 0 });
   try {
     assert.equal(new URL(local.url).hostname, "127.0.0.1");
     assert.equal((await fetch(local.url + "/health")).status, 200);
     const foreign = await fetch(local.url + "/health", { headers: { Origin: "https://other.invalid" } });
     assert.equal(foreign.status, 403);
+    for (const origin of ["http://127.0.0.1:1", local.url.replace("127.0.0.1", "localhost"), local.url.replace("http:", "https:")]) {
+      assert.equal((await fetch(local.url + "/health", { headers: { Origin: origin } })).status, 403);
+    }
+    assert.equal((await fetch(local.url + "/health", { headers: { Origin: local.url } })).status, 200);
   } finally {
     await local.close();
   }

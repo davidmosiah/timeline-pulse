@@ -752,13 +752,14 @@ const isEntrypoint =
   resolveEntryPath(fileURLToPath(import.meta.url)) === resolveEntryPath(process.argv[1]);
 if (isEntrypoint) {
   if (process.argv[2] === "call") {
-    process.exit(await runToolCall(process.argv.slice(3)));
-  }
-  const args = new Set(process.argv.slice(2));
-  const transport = process.env.TIMELINE_PULSE_TRANSPORT ?? (args.has("--http") ? "http" : "stdio");
-  if (transport === "http") {
-    await runHttp();
+    process.exitCode = await runToolCall(process.argv.slice(3));
   } else {
-    await runStdio();
+    const args = new Set(process.argv.slice(2));
+    const transport = process.env.TIMELINE_PULSE_TRANSPORT ?? (args.has("--http") ? "http" : "stdio");
+    if (transport === "http") {
+      await runHttp();
+    } else {
+      await runStdio();
+    }
   }
 }
