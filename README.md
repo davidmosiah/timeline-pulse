@@ -42,7 +42,7 @@ events with 5 officially-sourced CERN anchors.
 
 ## HTTP (v2 stateless)
 
-Default is **stdio**. Optional Streamable HTTP — no session id, JSON responses, loopback only:
+Use Node.js 20 or later with the current source. Default is **stdio**. Optional Streamable HTTP — no session id, JSON responses, loopback only:
 
 ```bash
 npx -y timeline-pulse --http

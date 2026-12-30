@@ -45,22 +45,24 @@
     "type": "git",
     "url": "git+https://github.com/davidmosiah/timeline-pulse.git"
   },
+  "bugs": {
+    "url": "https://github.com/davidmosiah/timeline-pulse/issues"
+  },
   "homepage": "https://timeline-pulse.vercel.app",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "zod": "^3.23.8"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
     "typescript": "^5.5.4"
   },
   "overrides": {
-    "@hono/node-server": "2.1.0",
-    "hono": "4.13.1",
-    "fast-uri": "3.1.5",
-    "ip-address": "10.4.0"
+    "@hono/node-server": "~2.1.13",
+    "hono": "^4.13.28",
+    "cross-spawn": "^7.1.2"
   }
 }

@@ -5,8 +5,14 @@
  * spec'd error shape (unknown motif → error + hint). Exits non-zero on any
  * mismatch. No network required.
  */
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const distEntry = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const EXPECTED_TOOLS = [
   "timeline_search_reports",
@@ -28,7 +34,7 @@ const ok = (cond, label) => {
 };
 
 const client = new Client({ name: "timeline-pulse-smoke", version: "0.0.0" });
-await client.connect(new StdioClientTransport({ command: "node", args: [new URL("../dist/index.js", import.meta.url).pathname] }));
+await client.connect(new StdioClientTransport({ command: process.execPath, args: [distEntry] }));
 
 const call = async (name, args = {}) => {
   const res = await client.callTool({ name, arguments: args });
@@ -51,6 +57,15 @@ ok(tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.ope
   const { parsed } = await call("timeline_search_reports", { motifs: ["mandela-residue"], evidence_grade: "reported", limit: 3 });
   ok(parsed.returned <= 3 && parsed.reports.every((r) => r.motifs.includes("mandela-residue")), "motif+grade filter respects filters and limit");
   ok(parsed.next_cursor !== undefined, "pagination cursor present");
+}
+{
+  const { parsed: firstPage } = await call("timeline_search_reports", { limit: 3 });
+  const { parsed: negCursor } = await call("timeline_search_reports", { limit: 3, cursor: "-5" });
+  ok(
+    negCursor.returned === firstPage.returned &&
+      negCursor.reports.map((r) => r.id).join(",") === firstPage.reports.map((r) => r.id).join(","),
+    "negative cursor clamps to 0 and matches first page"
+  );
 }
 {
   const { res, parsed } = await call("timeline_search_reports", { motifs: ["rainbow"] });
@@ -124,6 +139,24 @@ ok(tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.ope
 }
 
 await client.close();
+
+// symlink .bin entrypoint check (npx semantics)
+{
+  const symDir = mkdtempSync(path.join(tmpdir(), "timeline-pulse-bin-"));
+  const binDir = path.join(symDir, "node_modules", ".bin");
+  mkdirSync(binDir, { recursive: true });
+  const symBin = path.join(binDir, "timeline-pulse");
+  symlinkSync(distEntry, symBin);
+  const symClient = new Client({ name: "timeline-pulse-symlink-smoke", version: "0.0.0" });
+  try {
+    await symClient.connect(new StdioClientTransport({ command: process.execPath, args: [symBin] }));
+    const { tools: symTools } = await symClient.listTools();
+    ok(symTools.length === EXPECTED_TOOLS.length, "boots over stdio via .bin symlink (npx semantics)");
+  } finally {
+    await symClient.close().catch(() => undefined);
+    rmSync(symDir, { recursive: true, force: true });
+  }
+}
 
 if (failures) {
   console.error(`\nsmoke: ${failures} failure(s).`);

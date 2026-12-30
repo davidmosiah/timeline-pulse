@@ -9,13 +9,15 @@
  * physics as evidence of timeline manipulation. All tools are read-only and
  * local-first: the dataset ships inside the package, no network, no keys.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { listenHttpV2 } from "./http-v2.js";
+import { listenHttpV2, validatePort } from "./http-v2.js";
 
 // ---------------------------------------------------------------- data types
 
@@ -241,7 +243,8 @@ server.registerTool(
       return true;
     }).sort((a, b) => (b.date_observed ?? "").localeCompare(a.date_observed ?? ""));
 
-    const offset = cursor ? parseInt(cursor, 10) || 0 : 0;
+    const parsedCursor = cursor ? parseInt(cursor, 10) : 0;
+    const offset = Number.isFinite(parsedCursor) && parsedCursor > 0 ? parsedCursor : 0;
     const page = results.slice(offset, offset + limit);
     return json({
       query: query ?? null,
@@ -670,7 +673,8 @@ async function runStdio(): Promise<void> {
 
 async function runHttp(): Promise<void> {
   const host = process.env.TIMELINE_PULSE_HOST ?? "127.0.0.1";
-  const port = Number(process.env.TIMELINE_PULSE_PORT ?? 3000);
+  const rawPort = process.env.TIMELINE_PULSE_PORT;
+  const port = validatePort(rawPort === undefined || rawPort === "" ? undefined : Number(rawPort), 3000);
   const { url } = await listenHttpV2({
     name: "timeline-pulse",
     version: PKG.version,
@@ -685,44 +689,67 @@ async function runHttp(): Promise<void> {
 
 async function runToolCall(args: string[]): Promise<number> {
   const server = createServer();
-  const registered = (
-    server as unknown as {
-      _registeredTools: Record<
-        string,
-        { handler: (input: Record<string, unknown>) => Promise<{ isError?: boolean; structuredContent?: unknown; content?: Array<{ text?: string }> }> }
-      >;
-    }
-  )._registeredTools;
-  const name = args[0];
-  if (!name || name.startsWith("-")) {
-    console.error(`Usage: timeline-pulse call <tool> [--json '{{...}}']`);
-    console.error(`Tools: ${Object.keys(registered).join(", ")}`);
-    return 1;
-  }
-  const tool = registered[name];
-  if (!tool) {
-    console.error(`Unknown tool: ${name}`);
-    console.error(`Tools: ${Object.keys(registered).join(", ")}`);
-    return 1;
-  }
-  const jsonIdx = args.indexOf("--json");
-  let input: Record<string, unknown> = {};
-  if (jsonIdx >= 0) {
-    const raw = args[jsonIdx + 1];
-    if (!raw) {
-      console.error("--json requires an object string");
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "timeline-pulse-cli", version: PKG.version });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    const { tools } = await client.listTools();
+    const toolNames = tools.map((t) => t.name);
+    const name = args[0];
+    if (!name || name.startsWith("-")) {
+      console.error(`Usage: timeline-pulse call <tool> [--json '{...}']`);
+      console.error(`Tools: ${toolNames.join(", ")}`);
       return 1;
     }
-    input = JSON.parse(raw) as Record<string, unknown>;
+    if (!toolNames.includes(name)) {
+      console.error(`Unknown tool: ${name}`);
+      console.error(`Tools: ${toolNames.join(", ")}`);
+      return 1;
+    }
+    const jsonIdx = args.indexOf("--json");
+    let input: Record<string, unknown> = {};
+    if (jsonIdx >= 0) {
+      const raw = args[jsonIdx + 1];
+      if (!raw) {
+        console.error("--json requires a JSON object string");
+        return 1;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`Invalid JSON for --json: ${message}`);
+        return 1;
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        console.error("--json must be a JSON object (e.g. '{\"limit\":5}')");
+        return 1;
+      }
+      input = parsed as Record<string, unknown>;
+    }
+    const result = await client.callTool({ name, arguments: input });
+    const payload = result.structuredContent ?? result.content ?? result;
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return result.isError === true ? 1 : 0;
+  } finally {
+    await client.close().catch(() => undefined);
+    await server.close().catch(() => undefined);
   }
-  const result = await tool.handler(input);
-  const payload = result.structuredContent ?? result.content ?? result;
-  process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-  return result.isError ? 1 : 0;
+}
+
+function resolveEntryPath(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
 }
 
 const isEntrypoint =
-  Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+  Boolean(process.argv[1]) &&
+  resolveEntryPath(fileURLToPath(import.meta.url)) === resolveEntryPath(process.argv[1]);
 if (isEntrypoint) {
   if (process.argv[2] === "call") {
     process.exit(await runToolCall(process.argv.slice(3)));
