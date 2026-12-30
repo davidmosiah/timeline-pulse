@@ -23,6 +23,10 @@ explore both without confusing them.
 - **Built end-to-end with Claude** (Claude Code + Claude in the browser
   designed, documented, and implemented this repo), reviewed by a human
 
+## Explore the MCP tools
+
+Browse the search and source lookup tools on [Glama](https://glama.ai/mcp/servers/davidmosiah/timeline-pulse) or [PulseMCP](https://www.pulsemcp.com/servers/davidmosiah-timeline-pulse). Use the linked sources to distinguish reports from evidence.
+
 ## Use it as an MCP server
 
 ```json
